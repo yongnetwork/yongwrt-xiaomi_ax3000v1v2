@@ -9,6 +9,8 @@
  * Copyright (c) 2026 zcop <hongson.hn@gmail.com>
  */
 
+#include <linux/dsa/8021q.h>
+
 #include "yt921x_internal.h"
 
 static int yt921x_hwmon_read_temp(struct yt921x_priv *priv, long *temp)
@@ -139,6 +141,8 @@ static int yt921x_dsa_setup(struct dsa_switch *ds)
 
 	mutex_lock(&priv->reg_lock);
 	res = yt921x_chip_setup(priv);
+	if (!res && priv->tag_8021q)
+		res = yt921x_8021q_setup(priv);
 	mutex_unlock(&priv->reg_lock);
 
 	if (res)
@@ -149,12 +153,30 @@ static int yt921x_dsa_setup(struct dsa_switch *ds)
 		return res;
 	priv->devlink_params_registered = true;
 
+	if (priv->tag_8021q) {
+		rtnl_lock();
+		res = dsa_tag_8021q_register(ds, htons(ETH_P_8021Q));
+		rtnl_unlock();
+		if (res) {
+			ds->tag_8021q_ctx = NULL;
+			yt921x_devlink_params_unregister(ds);
+			priv->devlink_params_registered = false;
+			return res;
+		}
+	}
+
 	return 0;
 }
 
 static void yt921x_dsa_teardown(struct dsa_switch *ds)
 {
 	struct yt921x_priv *priv = yt921x_to_priv(ds);
+
+	if (ds->tag_8021q_ctx) {
+		rtnl_lock();
+		dsa_tag_8021q_unregister(ds);
+		rtnl_unlock();
+	}
 
 	if (!priv->devlink_params_registered)
 		return;
@@ -233,6 +255,8 @@ static const struct dsa_switch_ops yt921x_dsa_switch_ops = {
 	.vlan_msti_set		= yt921x_dsa_vlan_msti_set,
 	.port_stp_state_set	= yt921x_dsa_port_stp_state_set,
 	/* port */
+	.tag_8021q_vlan_add	= yt921x_dsa_tag_8021q_vlan_add,
+	.tag_8021q_vlan_del	= yt921x_dsa_tag_8021q_vlan_del,
 	.get_tag_protocol	= yt921x_dsa_get_tag_protocol,
 	.port_change_conduit	= yt921x_dsa_port_change_conduit,
 	.preferred_default_local_cpu_port = yt921x_dsa_preferred_default_local_cpu_port,
@@ -328,6 +352,7 @@ static int yt921x_mdio_probe(struct mdio_device *mdiodev)
 
 	priv->reg_ops = &yt921x_reg_ops_mdio;
 	priv->reg_ctx = mdio;
+	priv->tag_8021q = of_property_read_bool(dev->of_node, "motorcomm,tag-8021q");
 	priv->primary_cpu_port = -1;
 	priv->secondary_cpu_port = -1;
 	priv->dt_rma_slow_action = -1;
@@ -446,6 +471,8 @@ static int yt921x_mdio_probe(struct mdio_device *mdiodev)
 	ds->ageing_time_max = U16_MAX * 5000;
 	ds->phylink_mac_ops = &yt921x_phylink_mac_ops;
 	ds->dscp_prio_mapping_is_global = true;
+	if (priv->tag_8021q)
+		ds->max_num_bridges = DSA_TAG_8021Q_MAX_NUM_BRIDGES;
 	ds->num_lag_ids = YT921X_LAG_NUM;
 	ds->num_ports = YT921X_PORT_NUM;
 	ds->num_tx_queues = YT921X_PRIO_NUM;

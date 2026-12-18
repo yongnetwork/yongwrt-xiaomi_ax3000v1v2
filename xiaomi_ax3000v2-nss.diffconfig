@@ -1,0 +1,31 @@
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq50xx=y
+CONFIG_TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_ax3000-v2=y
+# CONFIG_FEED_video is not set
+CONFIG_PACKAGE_kmod-crypto-acompress=y
+CONFIG_PACKAGE_kmod-lib-lzo=y
+CONFIG_PACKAGE_kmod-zram=y
+CONFIG_PACKAGE_libatomic=m
+CONFIG_PACKAGE_libbz2=m
+CONFIG_PACKAGE_libpython3=m
+CONFIG_PACKAGE_libwolfssl=m
+CONFIG_PACKAGE_python3-base=m
+CONFIG_PACKAGE_python3-light=m
+CONFIG_PACKAGE_python3-smbus=m
+CONFIG_PACKAGE_wpad-basic-wolfssl=m
+CONFIG_PACKAGE_zram-swap=y
+CONFIG_WOLFSSL_HAS_NO_HW=y
+CONFIG_WPA_WOLFSSL=y
+CONFIG_TARGET_ROOTFS_INITRAMFS=y
+CONFIG_PACKAGE_kmod-qca-nss-drv=y
+CONFIG_PACKAGE_kmod-qca-nss-ecm=y
+CONFIG_PACKAGE_kmod-qca-nss-drv-pppoe=y
+CONFIG_PACKAGE_nss-firmware=y
+CONFIG_PACKAGE_nss-firmware-ipq50xx=y
+CONFIG_NSS_FIRMWARE_VERSION_12_5=y
+CONFIG_NSS_MEM_PROFILE_LOW=y
+CONFIG_ATH11K_NSS_SUPPORT=y
+CONFIG_NSS_DRV_WIFIOFFLOAD_ENABLE=y
+CONFIG_NSS_DRV_WIFI_EXT_VDEV_ENABLE=y
+# CONFIG_PACKAGE_kmod-nf-flow is not set
+# CONFIG_PACKAGE_kmod-nft-offload is not set

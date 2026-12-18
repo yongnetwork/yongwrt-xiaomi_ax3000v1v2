@@ -191,6 +191,10 @@ int yt921x_mirror_add(struct yt921x_priv *priv, int port, bool ingress,
 int yt921x_mirror_del(struct yt921x_priv *priv, int port, bool ingress);
 u32 yt921x_non_cpu_port_mask(const struct yt921x_priv *priv);
 int yt921x_userport_standalone(struct yt921x_priv *priv, int port);
+int yt921x_8021q_setup(struct yt921x_priv *priv);
+int yt921x_dsa_tag_8021q_vlan_add(struct dsa_switch *ds, int port, u16 vid,
+                                u16 flags);
+int yt921x_dsa_tag_8021q_vlan_del(struct dsa_switch *ds, int port, u16 vid);
 int yt921x_port_isolation_set(struct yt921x_priv *priv, int port, u32 blocked_mask);
 int yt921x_userport_cpu_isolation_set(struct yt921x_priv *priv, int port, int cpu_port);
 int yt921x_userport_current_cpu_port_get(struct yt921x_priv *priv, int port, int *cpu_port);

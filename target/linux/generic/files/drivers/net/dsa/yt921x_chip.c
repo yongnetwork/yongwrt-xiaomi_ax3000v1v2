@@ -14,6 +14,10 @@ static int yt921x_port_setup(struct yt921x_priv *priv, int port)
 	u32 ctrl;
 	int res;
 
+	/* Setup already programmed PVID and isolation for this tag format. */
+	if (priv->tag_8021q)
+		return yt921x_port_ctrl_apply_dt(priv, port, true);
+
 	res = yt921x_userport_standalone(priv, port);
 	if (res)
 		return res;
@@ -102,6 +106,9 @@ yt921x_dsa_get_tag_protocol(struct dsa_switch *ds, int port,
 {
 	struct yt921x_priv *priv = yt921x_to_priv(ds);
 
+	if (priv->tag_8021q)
+		return DSA_TAG_PROTO_YT921X_8021Q;
+
 	if (dsa_is_cpu_port(ds, port) &&
 	    yt921x_is_secondary_cpu_port(priv, port))
 		return DSA_TAG_PROTO_NONE;
@@ -136,6 +143,13 @@ yt921x_dsa_port_change_conduit(struct dsa_switch *ds, int port,
 
 	if (!dsa_is_user_port(ds, port))
 		return -EOPNOTSUPP;
+
+	if (priv->tag_8021q) {
+		if (dsa_port_to_conduit(dp) == conduit)
+			return 0;
+		NL_SET_ERR_MSG_MOD(extack, "802.1Q CPU conduits are fixed by the board");
+		return -EOPNOTSUPP;
+	}
 
 	new_cpu_port = yt921x_dsa_conduit_to_cpu_port(ds, conduit, extack);
 	if (new_cpu_port < 0)

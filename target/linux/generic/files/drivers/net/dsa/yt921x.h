@@ -1362,6 +1362,7 @@ struct yt921x_priv {
 #endif
 
 	u16 eee_ports_mask;
+	bool tag_8021q;
 	u16 flood_unk_ucast_base_mask;
 	u16 flood_mcast_base_mask;
 	u16 flood_bcast_base_mask;

@@ -133,6 +133,31 @@ make -j$(nproc) IGNORE_ERRORS=m
 | routing | `cc66db23430a` |
 | telephony | `2618106d5846` |
 
+## 编译 RA80V2 NSS 固件
+
+在 Linux 源码目录运行：
+
+```sh
+bash scripts/build-ra80v2-nss.sh
+```
+
+此入口选择 RA80V2 和适合 256 MiB RAM 的 NSS 配置，生成含有线 NAT、PPPoE 和双频 ath11k NSS 加速的镜像。2.4 GHz IPQ5018 和 5 GHz QCN6122 都使用 NSS 12.5 的无线数据通路。YT9215S 的 WAN 和 LAN 仍走各自的 CPU 通道。编译错误会直接停止构建。
+
+无线 NSS 配置固定使用 backports 6.18.26 和适配补丁，内核为 Linux 6.12.103。设备树保留 RA80V2 的射频校准和 QCN6122 复位配置。此配置面向普通 AP，使用独立端口和普通网桥。需要 VLAN 过滤网桥时请使用常规构建。
+
+产物在 `bin/targets/qualcommax/ipq50xx/`。先用 RA80V2 的 `initramfs-uImage.itb` 做内存启动。分别连接 2.4 GHz 和 5 GHz，从有线端到无线客户端双向传送持续流量，并检查：
+
+```sh
+cat /sys/module/ath11k/parameters/nss_offload
+cat /sys/module/ath11k/parameters/frame_mode
+ls /sys/kernel/debug/qca-nss-drv/stats/ | grep wifili
+find /sys/kernel/debug/ecm -name tcp_accelerated_count
+```
+
+预期参数分别为 `1` 和 `2`。实测时观察 `wifili` 统计和 ECM 加速连接计数随流量增长。只有模块加载、两路无线实际通信和硬件计数均通过，才确认该台 RA80V2 上的无线卸载可用。
+
+NSS 组件来自 [qosmio 的 NSS 12.5 feed](https://github.com/qosmio/nss-packages/tree/0d970dbf0185e3f53709bd803e8a466598023c57)。无线补丁来自 [qosmio 的 ath11k NSS 实现](https://github.com/qosmio/openwrt-ipq/tree/92a2d104145c8d265851c4b388a41bd8e9c21cd9/package/kernel/mac80211/patches/nss)，QCN6122 双射频及固件恢复修复参考 [ADCDS 的 IPQ5018 无线 NSS 移植](https://github.com/ADCDS/openwrt-xiaomi-ax3000t-rd03v2/blob/492a85d13569cf73f049db4f0a1d00b3e946910b/docs/nss-wifi-validation.md)。Motorcomm 标签模式参考 [ExtremeBoy 的 YT9215S 实现](https://github.com/kuncy7/openwrt-nss-edma/pull/72)。
+
 ## 默认设置
 
 - 管理地址 `192.168.1.1`,用户 `root`,无密码
