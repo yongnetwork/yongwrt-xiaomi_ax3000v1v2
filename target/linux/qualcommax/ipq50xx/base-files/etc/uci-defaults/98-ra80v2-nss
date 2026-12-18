@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Disable nft flow_offloading on RA80V2 NSS builds so it does not conflict with
+# qca-nss-ecm. FullCone NAT (nft_fullcone) remains supported alongside NSS ECM.
+
+. /lib/functions.sh
+
+[ "$(board_name 2>/dev/null)" = "xiaomi,ax3000-v2" ] || exit 0
+[ -f /etc/modules.d/32-qca-nss-drv ] || exit 0
+
+uci -q batch <<'EOF'
+set firewall.@defaults[0].flow_offloading='0'
+set firewall.@defaults[0].flow_offloading_hw='0'
+commit firewall
+EOF
+
+exit 0

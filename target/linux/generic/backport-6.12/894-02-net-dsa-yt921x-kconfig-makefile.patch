@@ -14,7 +14,7 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 
 --- a/drivers/net/dsa/Kconfig
 +++ b/drivers/net/dsa/Kconfig
-@@ -159,4 +159,27 @@ config NET_DSA_VITESSE_VSC73XX_PLATFORM
+@@ -159,4 +159,28 @@ config NET_DSA_VITESSE_VSC73XX_PLATFORM
  	  This enables support for the Vitesse VSC7385, VSC7388, VSC7395
  	  and VSC7398 SparX integrated ethernet switches, connected over
  	  a CPU-attached address bus and work in memory-mapped I/O mode.
@@ -22,6 +22,7 @@ Signed-off-by: David Yang <mmyangfl@gmail.com>
 +config NET_DSA_YT921X
 +	tristate "Motorcomm YT9215 ethernet switch chip support"
 +	select NET_DSA_TAG_YT921X
++	select NET_DSA_TAG_YT921X_8021Q
 +	help
 +	  This enables support for the Motorcomm YT9215 ethernet switch
 +	  chip.

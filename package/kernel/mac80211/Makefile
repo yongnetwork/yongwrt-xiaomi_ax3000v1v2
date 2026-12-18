@@ -9,14 +9,23 @@ include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=mac80211
+SCAN_DEPS = *.mk
 
-PKG_VERSION:=6.18.39
+ifeq ($(CONFIG_ATH11K_NSS_SUPPORT),y)
+  PKG_VERSION:=6.18.26
+else
+  PKG_VERSION:=6.18.39
+endif
 PKG_RELEASE:=1
 PKG_LICENSE:=GPL-2.0-only
 PKG_LICENSE_FILES:=COPYING
 
 PKG_SOURCE_URL:=https://github.com/openwrt/backports/releases/download/backports-v$(PKG_VERSION)
-PKG_HASH:=8951c1e270d7c311432377bd50951cd1d5dee2b5fedf33d30db41aa8e428aeb0
+ifeq ($(CONFIG_ATH11K_NSS_SUPPORT),y)
+  PKG_HASH:=2ad578c6cae22f192fefd44e1449725228d4109ee781998b41dcbae872554968
+else
+  PKG_HASH:=8951c1e270d7c311432377bd50951cd1d5dee2b5fedf33d30db41aa8e428aeb0
+endif
 
 PKG_SOURCE:=backports-$(PKG_VERSION).tar.zst
 PKG_BUILD_DIR:=$(KERNEL_BUILD_DIR)/$(if $(BUILD_VARIANT),$(PKG_NAME)-$(BUILD_VARIANT)/)backports-$(PKG_VERSION)
@@ -36,6 +45,8 @@ PKG_CONFIG_DEPENDS:= \
 	CONFIG_PACKAGE_MAC80211_DEBUGFS \
 	CONFIG_PACKAGE_MAC80211_MESH \
 	CONFIG_PACKAGE_MAC80211_TRACING \
+	CONFIG_ATH11K_NSS_SUPPORT \
+	CONFIG_NSS_FIRMWARE_VERSION_12_5 \
 	CONFIG_PACKAGE_IWLWIFI_DEBUG \
 	CONFIG_PACKAGE_IWLWIFI_DEBUGFS \
 	CONFIG_PACKAGE_RTLWIFI_DEBUG \
@@ -130,7 +141,7 @@ define KernelPackage/mac80211
   $(call KernelPackage/mac80211/Default)
   TITLE:=Linux 802.11 Wireless Networking Stack
   # +kmod-crypto-cmac is a runtime only dependency of net/mac80211/aes_cmac.c
-  DEPENDS+= +kmod-cfg80211 +kmod-crypto-cmac +kmod-crypto-ccm +kmod-crypto-gcm +hostapd-common
+  DEPENDS+= +kmod-cfg80211 +kmod-crypto-cmac +kmod-crypto-ccm +kmod-crypto-gcm +hostapd-common +ATH11K_NSS_SUPPORT:kmod-qca-nss-drv
   KCONFIG:=\
 	CONFIG_AVERAGE=y
   FILES:= $(PKG_BUILD_DIR)/net/mac80211/mac80211.ko
@@ -282,6 +293,16 @@ ifeq ($(BUILD_VARIANT),smallbuffers)
 	C_DEFINES+= -DCONFIG_ATH10K_SMALLBUFFERS
 endif
 
+ifdef CONFIG_ATH11K_NSS_SUPPORT
+  IREMAP_CFLAGS += -I$(STAGING_DIR)/usr/include/qca-nss-drv
+  IREMAP_CFLAGS += $(if $(CONFIG_NSS_FIRMWARE_VERSION_12_5),-DNSS_FIRMWARE_VERSION_12_5)
+  config-y += MAC80211_NSS_SUPPORT
+  C_DEFINES += -DCONFIG_ATH11K_SMALLBUFFERS
+  MAC80211_PATCH_SERIES := $(PATCH_DIR)/nss/baseline
+else
+  MAC80211_PATCH_SERIES := $(PATCH_DIR)
+endif
+
 MAKE_OPTS:= \
 	$(subst -C $(LINUX_DIR),-C "$(PKG_BUILD_DIR)",$(KERNEL_MAKEOPTS)) \
 	EXTRA_CFLAGS="-I$(PKG_BUILD_DIR)/include $(IREMAP_CFLAGS) $(C_DEFINES)" \
@@ -334,43 +355,48 @@ endif
 ifeq ($(strip $(CONFIG_EXTERNAL_KERNEL_TREE)),"")
   ifeq ($(strip $(CONFIG_KERNEL_GIT_CLONE_URI)),"")
     define Build/Configure
-	  cmp $(PKG_BUILD_DIR)/include/linux/ath5k_platform.h $(LINUX_DIR)/include/linux/ath5k_platform.h
+	  $(if $(CONFIG_PACKAGE_kmod-ath5k),cmp $(PKG_BUILD_DIR)/include/linux/ath5k_platform.h $(LINUX_DIR)/include/linux/ath5k_platform.h)
     endef
   endif
 endif
 
 define Build/Patch
 	$(if $(QUILT),rm -rf $(PKG_BUILD_DIR)/patches; mkdir -p $(PKG_BUILD_DIR)/patches)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/build,build/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/subsys,subsys/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath,ath/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath5k,ath5k/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath9k,ath9k/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath10k,ath10k/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath11k,ath11k/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath12k,ath12k/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/rt2x00,rt2x00/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/mt7601u,mt7601u/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/mwl,mwl/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/brcm,brcm/)
-	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/rtl,rtl/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/build,build/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/subsys,subsys/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath,ath/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath5k,ath5k/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath9k,ath9k/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath10k,ath10k/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath11k,ath11k/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath12k,ath12k/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/rt2x00,rt2x00/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/mt7601u,mt7601u/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/mwl,mwl/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/brcm,brcm/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/rtl,rtl/)
+ifdef CONFIG_ATH11K_NSS_SUPPORT
+	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/nss/subsys,nss/subsys/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/nss/ath10k,nss/ath10k/)
+	$(call PatchDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/nss/ath11k,nss/ath11k/)
+endif
 	$(if $(QUILT),touch $(PKG_BUILD_DIR)/.quilt_used)
 endef
 
 define Quilt/Refresh/Package
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/build,build/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/subsys,subsys/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath,ath/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath5k,ath5k/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath9k,ath9k/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath10k,ath10k/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath11k,ath11k/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/ath12k,ath12k/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/rt2x00,rt2x00/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/mt7601u,mt7601u/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/mwl,mwl/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/brcm,brcm/)
-	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(PATCH_DIR)/rtl,rtl/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/build,build/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/subsys,subsys/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath,ath/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath5k,ath5k/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath9k,ath9k/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath10k,ath10k/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath11k,ath11k/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/ath12k,ath12k/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/rt2x00,rt2x00/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/mt7601u,mt7601u/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/mwl,mwl/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/brcm,brcm/)
+	$(call Quilt/RefreshDir,$(PKG_BUILD_DIR),$(MAC80211_PATCH_SERIES)/rtl,rtl/)
 endef
 
 define Build/Compile

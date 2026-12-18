@@ -1,4 +1,11 @@
 include $(TOPDIR)/rules.mk
+
+ifneq ($(CONFIG_PACKAGE_kmod-qca-nss-ecm),)
+  DTS_CPPFLAGS += -DRA80V2_NSS
+endif
+ifeq ($(CONFIG_ATH11K_NSS_SUPPORT),y)
+  DTS_CPPFLAGS += -DRA80V2_NSS_WIFI
+endif
 include $(INCLUDE_DIR)/image.mk
 
 define Device/Default

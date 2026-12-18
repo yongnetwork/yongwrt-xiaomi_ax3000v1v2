@@ -1,0 +1,65 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+
+START=96
+
+set_sysctl_if_diff() {
+	local key="$1"
+	local want="$2"
+	local path="/proc/sys/$(printf '%s' "$key" | tr '.' '/')"
+	local cur
+
+	[ -w "$path" ] || return 0
+	cur="$(cat "$path" 2>/dev/null)"
+	[ "$cur" = "$want" ] && return 0
+	sysctl -w "${key}=${want}" >/dev/null
+}
+
+disable_conflicting_fw_offload() {
+	local changed=0
+	local opt val
+
+	for opt in flow_offloading flow_offloading_hw; do
+		val="$(uci -q get "firewall.@defaults[0].${opt}")"
+		if [ "$val" = "1" ]; then
+			uci set "firewall.@defaults[0].${opt}=0"
+			changed=1
+		fi
+	done
+
+	if [ "$changed" -eq 1 ]; then
+		uci commit firewall
+		logger -t ra80v2-nss 'Disabled nft flow_offloading (incompatible with NSS ECM)'
+		/etc/init.d/firewall reload >/dev/null 2>&1 || true
+	fi
+}
+
+boot() {
+	local switch usable=0
+
+	[ "$(board_name 2>/dev/null)" = xiaomi,ax3000-v2 ] ||
+		[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = xiaomi,ax3000-v2 ] ||
+		return 0
+	[ -d /proc/sys/dev/nss/general ] || return 0
+
+	for switch in /sys/class/net/*/dsa/tagging; do
+		[ -r "$switch" ] || continue
+		[ "$(cat "$switch")" = yt921x-8021q ] || continue
+		usable=1
+	done
+
+	if [ "$usable" -ne 1 ]; then
+		logger -t ra80v2-nss 'YT9215S VLAN tagger unavailable'
+		return 1
+	fi
+
+	disable_conflicting_fw_offload
+
+	set_sysctl_if_diff dev.nss.general.redirect 1 || return 1
+	set_sysctl_if_diff dev.nss.ipv4cfg.ipv4_accel_mode 1 || return 1
+	set_sysctl_if_diff dev.nss.ipv6cfg.ipv6_accel_mode 1 || return 1
+	# Raise NSS N2H high-water mark so dual-band Wi-Fi + wired traffic does not starve Rx refill.
+	set_sysctl_if_diff dev.nss.n2hcfg.n2h_high_water_core0 8704 || true
+
+	[ -d /sys/module/ecm ] || modprobe ecm front_end_selection=1
+}

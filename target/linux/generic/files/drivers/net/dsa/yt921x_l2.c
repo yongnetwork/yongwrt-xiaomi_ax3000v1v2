@@ -6,6 +6,8 @@
  * Copyright (c) 2026 zcop <hongson.hn@gmail.com>
  */
 
+#include <linux/dsa/8021q.h>
+
 #include "yt921x_internal.h"
 
 static u16 yt921x_vlan_fid_for_vid(const struct yt921x_priv *priv, u16 vid)
@@ -965,6 +967,157 @@ yt921x_pvid_clear(struct yt921x_priv *priv, int port)
 	return 0;
 }
 
+/*
+ * Use standard 802.1Q on both conduits so IPQ5018 NSS can parse the frames.
+ * The register sequence is based on Anton's (ExtremeBoy) YT9215S work.
+ */
+#define YT921X_PORTn_EGR_VLAN(port)       (0x100080 + 4 * (port))
+#define YT921X_PORT_EGR_VLAN_CTAG_MODE_M GENMASK(13, 12)
+#define YT921X_PORT_EGR_VLAN_CTAG_TABLE  1
+
+static int yt921x_8021q_port_setup(struct yt921x_priv *priv, struct dsa_port *dp)
+{
+	struct dsa_switch *ds = &priv->ds;
+	unsigned int port = dp->index;
+	bool cpu = dsa_port_is_cpu(dp);
+	u32 blocked = GENMASK(YT921X_PORT_NUM - 1, 0);
+	struct dsa_port *user;
+	int res;
+
+	if (cpu) {
+		dsa_switch_for_each_user_port(user, ds)
+			if (user->cpu_dp == dp)
+				blocked &= ~BIT(user->index);
+	} else {
+		blocked &= ~BIT(dp->cpu_dp->index);
+	}
+
+	res = yt921x_reg_update_bits(priv, YT921X_PORTn_ISOLATION(port),
+				     GENMASK(YT921X_PORT_NUM - 1, 0), blocked);
+	if (res)
+		return res;
+	res = yt921x_vlan_aware_set(priv, port, true);
+	if (res)
+		return res;
+	res = yt921x_reg_set_bits(priv, YT921X_VLAN_IGR_FILTER,
+				  YT921X_VLAN_IGR_FILTER_PORTn(port));
+	if (res)
+		return res;
+	res = yt921x_reg_update_bits(priv, YT921X_PORTn_VLAN_CTRL1(port),
+				     YT921X_PORT_VLAN_CTRL1_CVLAN_DROP_TAGGED |
+				     YT921X_PORT_VLAN_CTRL1_CVLAN_DROP_UNTAGGED,
+				     cpu ? YT921X_PORT_VLAN_CTRL1_CVLAN_DROP_UNTAGGED : 0);
+	if (res)
+		return res;
+	res = yt921x_reg_update_bits(priv, YT921X_PORTn_EGR_VLAN(port),
+				     YT921X_PORT_EGR_VLAN_CTAG_MODE_M,
+				     FIELD_PREP(YT921X_PORT_EGR_VLAN_CTAG_MODE_M,
+						YT921X_PORT_EGR_VLAN_CTAG_TABLE));
+	if (res)
+		return res;
+	res = yt921x_reg_clear_bits(priv, YT921X_PORTn_LEARN(port),
+				    YT921X_PORT_LEARN_DIS);
+	if (res || !cpu)
+		return res;
+
+	return yt921x_reg_update_bits(priv, YT921X_STPn(0),
+				      YT921X_STP_PORTn_M(port),
+				      YT921X_STP_PORTn_FORWARD(port));
+}
+
+int yt921x_8021q_setup(struct yt921x_priv *priv)
+{
+	struct dsa_switch *ds = &priv->ds;
+	struct dsa_port *dp;
+	int res;
+
+	res = yt921x_reg_write(priv, YT921X_EXT_CPU_PORT, 0);
+	if (res)
+		return res;
+	res = yt921x_reg_write(priv, YT921X_CPU_COPY, 0);
+	if (res)
+		return res;
+	res = yt921x_reg_write(priv, YT921X_ACT_UNK_UCAST, 0);
+	if (res)
+		return res;
+	res = yt921x_reg_write(priv, YT921X_ACT_UNK_MCAST, 0);
+	if (res)
+		return res;
+	res = yt921x_reg_write(priv, YT921X_TPID_EGRn(0), ETH_P_8021Q);
+	if (res)
+		return res;
+
+	dsa_switch_for_each_port(dp, ds) {
+		if (!dsa_port_is_user(dp) && !dsa_port_is_cpu(dp))
+			continue;
+		res = yt921x_8021q_port_setup(priv, dp);
+		if (res)
+			return res;
+	}
+
+	return yt921x_refresh_flood_masks_locked(priv);
+}
+
+static bool yt921x_8021q_cpu_owns_vid(struct dsa_switch *ds, int cpu_port,
+				      u16 vid)
+{
+	struct dsa_port *dp;
+	unsigned int bridge_num;
+
+	for (bridge_num = 1; bridge_num <= DSA_TAG_8021Q_MAX_NUM_BRIDGES;
+	     bridge_num++) {
+		if (vid == dsa_tag_8021q_bridge_vid(bridge_num)) {
+			dsa_switch_for_each_user_port(dp, ds)
+				if (dsa_port_bridge_num_get(dp) == bridge_num &&
+				    dp->cpu_dp->index == cpu_port)
+					return true;
+			return false;
+		}
+	}
+
+	dsa_switch_for_each_user_port(dp, ds)
+		if (vid == dsa_tag_8021q_standalone_vid(dp))
+			return dp->cpu_dp->index == cpu_port;
+
+	return true;
+}
+
+int yt921x_dsa_tag_8021q_vlan_add(struct dsa_switch *ds, int port, u16 vid,
+				 u16 flags)
+{
+	struct yt921x_priv *priv = yt921x_to_priv(ds);
+	bool user = dsa_is_user_port(ds, port);
+	int res;
+
+	if (dsa_is_cpu_port(ds, port) &&
+	    !yt921x_8021q_cpu_owns_vid(ds, port, vid))
+		return 0;
+
+	mutex_lock(&priv->reg_lock);
+	res = yt921x_vlan_add(priv, port, vid,
+			      user && (flags & BRIDGE_VLAN_INFO_UNTAGGED));
+	if (!res && user && (flags & BRIDGE_VLAN_INFO_PVID)) {
+		res = yt921x_port_set_pvid(priv, port, vid);
+		if (res)
+			yt921x_vlan_del(priv, port, vid);
+	}
+	mutex_unlock(&priv->reg_lock);
+
+	return res;
+}
+
+int yt921x_dsa_tag_8021q_vlan_del(struct dsa_switch *ds, int port, u16 vid)
+{
+	struct yt921x_priv *priv = yt921x_to_priv(ds);
+	int res;
+
+	mutex_lock(&priv->reg_lock);
+	res = yt921x_vlan_del(priv, port, vid);
+	mutex_unlock(&priv->reg_lock);
+
+	return res;
+}
+
 static int
 yt921x_pvid_set(struct yt921x_priv *priv, int port, u16 vid)
 {
@@ -999,6 +1152,12 @@ yt921x_dsa_port_vlan_filtering(struct dsa_switch *ds, int port,
 
 	if (dsa_is_cpu_port(ds, port))
 		return 0;
+	if (priv->tag_8021q) {
+		if (!vlan_filtering)
+			return 0;
+		NL_SET_ERR_MSG_MOD(extack, "VLAN-aware bridges are unavailable in YT921x NSS mode");
+		return -EOPNOTSUPP;
+	}
 
 	mutex_lock(&priv->reg_lock);
 	do {
@@ -1028,6 +1187,9 @@ yt921x_dsa_port_vlan_del(struct dsa_switch *ds, int port,
 	u16 vid = vlan->vid;
 	u16 pvid = 0;
 	int res;
+
+	if (priv->tag_8021q)
+		return -EOPNOTSUPP;
 
 	mutex_lock(&priv->reg_lock);
 	do {
@@ -1065,6 +1227,11 @@ yt921x_dsa_port_vlan_add(struct dsa_switch *ds, int port,
 	u16 vid = vlan->vid;
 	u16 pvid = 0;
 	int res;
+
+	if (priv->tag_8021q) {
+		NL_SET_ERR_MSG_MOD(extack, "User VLANs are unavailable in YT921x NSS mode");
+		return -EOPNOTSUPP;
+	}
 
 	mutex_lock(&priv->reg_lock);
 	do {
@@ -1606,8 +1773,21 @@ yt921x_dsa_port_bridge_leave(struct dsa_switch *ds, int port,
 	if (dsa_is_cpu_port(ds, port))
 		return;
 
+	if (priv->tag_8021q)
+		dsa_tag_8021q_bridge_leave(ds, port, bridge);
+
 	mutex_lock(&priv->reg_lock);
-	res = yt921x_bridge_leave(priv, port);
+	if (priv->tag_8021q) {
+		struct dsa_port *dp = dsa_to_port(ds, port);
+		u32 blocked = GENMASK(YT921X_PORT_NUM - 1, 0) & ~BIT(dp->cpu_dp->index);
+
+		res = yt921x_reg_update_bits(priv, YT921X_PORTn_ISOLATION(port),
+					     GENMASK(YT921X_PORT_NUM - 1, 0), blocked);
+		if (!res)
+			res = yt921x_isolate(priv, port);
+	} else {
+		res = yt921x_bridge_leave(priv, port);
+	}
 	if (!res)
 		res = yt921x_refresh_flood_masks_locked(priv);
 	if (!res) {
@@ -1633,14 +1813,48 @@ yt921x_dsa_port_bridge_join(struct dsa_switch *ds, int port,
 	if (dsa_is_cpu_port(ds, port))
 		return 0;
 
+	if (priv->tag_8021q) {
+		struct dsa_port *joining = dsa_to_port(ds, port);
+		struct dsa_port *dp;
+		u16 vid;
+
+		if (br_vlan_enabled(bridge.dev))
+			return -EOPNOTSUPP;
+		dsa_switch_for_each_user_port(dp, ds)
+			if (dsa_port_bridge_dev_get(dp) == bridge.dev &&
+			    dp->cpu_dp != joining->cpu_dp)
+				return -EOPNOTSUPP;
+
+		res = dsa_tag_8021q_bridge_join(ds, port, bridge, tx_fwd_offload, extack);
+		if (res)
+			return res;
+		/* Direct host traffic uses the standalone VID even in a bridge. */
+		vid = dsa_tag_8021q_standalone_vid(joining);
+		res = yt921x_dsa_tag_8021q_vlan_add(ds, joining->cpu_dp->index, vid, 0);
+		if (!res)
+			res = yt921x_dsa_tag_8021q_vlan_add(ds, port, vid,
+							  BRIDGE_VLAN_INFO_UNTAGGED);
+		if (res) {
+			dsa_tag_8021q_bridge_leave(ds, port, bridge);
+			return res;
+		}
+	}
+
 	ports_mask = yt921x_dsa_bridge_ports(ds, bridge.dev);
-	ports_mask |= priv->cpu_ports_mask;
+	ports_mask |= priv->tag_8021q ? BIT(dsa_to_port(ds, port)->cpu_dp->index)
+				      : priv->cpu_ports_mask;
 
 	mutex_lock(&priv->reg_lock);
 	res = yt921x_bridge_join(priv, port, ports_mask);
+	if (!res && priv->tag_8021q)
+		res = yt921x_userport_cpu_isolation_set(priv, port,
+							dsa_to_port(ds, port)->cpu_dp->index);
 	if (!res)
 		res = yt921x_refresh_flood_masks_locked(priv);
 	mutex_unlock(&priv->reg_lock);
+
+	if (res && priv->tag_8021q)
+		yt921x_dsa_port_bridge_leave(ds, port, bridge);
 
 	return res;
 }
