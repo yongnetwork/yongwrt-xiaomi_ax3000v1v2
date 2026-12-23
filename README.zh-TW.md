@@ -1,14 +1,14 @@
-![Yongwrt for Xiaomi AX3000 V1 / V2](https://www.getpicion.com/wp-content/uploads/2026/12/image-9.png)
+![AX3000v1 for Xiaomi AX3000 V1 / V2](https://www.getpicion.com/wp-content/uploads/2026/12/image-9.png)
 
-# Yongwrt for Xiaomi AX3000 V1 / V2
+# AX3000v1 for Xiaomi AX3000 V1 / V2
 
 [简体中文](README.md) | **繁體中文** | [English](README.en.md)
 
-小米 AX3000(RA80 / RA80V2,IPQ5018)的 Yongwrt 韌體原始碼，基於 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) openwrt-25.12 分支(上游提交 `3a0f609352e0`)。原 ImmortalWrt 說明見 [README-ImmortalWrt.md](README-ImmortalWrt.md)。
+小米 AX3000(RA80 / RA80V2,IPQ5018)的 AX3000v1 韌體原始碼，基於 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) openwrt-25.12 分支(上游提交 `3a0f609352e0`)。原 ImmortalWrt 說明見 [README-ImmortalWrt.md](README-ImmortalWrt.md)。
 
 本倉庫只有韌體原始碼，不含 U-Boot。
 
-**韌體下載:<https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/releases/latest>**
+**韌體下載:<https://github.com/sharkcpt/yongwrt-xiaomi_ax3000v1v2/releases/latest>**
 
 **刷機教學:<https://www.getpicion.com/archives/3856>**
 
@@ -37,7 +37,7 @@ V1 和 V2 的交換晶片不同，韌體**不能混刷**。看原廠後台系統
 - **V1**:修好序列埠腳位和按鍵，加上第四顆燈;兩版的 WAN 燈都跟隨 WAN 埠狀態。
 - **NAND**:OOB 較小的快閃記憶體退回 4-bit ECC(部分新批次 V2 使用的 W25N01GW)。
 - **U-Boot 環境變數**:`fw_printenv` / `fw_setenv` 自動識別環境變數大小。
-- **預設主機名**:Yongwrt。
+- **預設主機名**:AX3000v1。
 - **核心模組來源**:新增 `CONFIG_KMODS_REPO` 選項，映像裡的 kmods 來源指向自建倉庫，見下文。
 
 原始碼樹裡還有同一作者其他 qualcommax 機型(AX1800、AX6000、紅米 AX5400、移動 MR3000D-CI 等)的改動。它們和 AX3000 共用核心補丁，所以一起保留。
@@ -61,7 +61,7 @@ V1、V2 都已刷入快閃記憶體實測(V2 2026-12-07,V1 2026-12-15),同一條
 需要 Linux 編譯環境，相依套件和 ImmortalWrt 官方要求相同。
 
 ```sh
-git clone https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2.git
+git clone https://github.com/sharkcpt/yongwrt-xiaomi_ax3000v1v2.git
 cd yongwrt-xiaomi_ax3000v1v2
 ./scripts/feeds update -a
 ./scripts/feeds install -a
@@ -95,7 +95,7 @@ make -j$(nproc) IGNORE_ERRORS=m
 ## 預設設定
 
 - 管理位址 `192.168.1.1`,使用者 `root`,無密碼
-- 主機名 `Yongwrt`
+- 主機名 `AX3000v1`
 - Wi-Fi 預設沒有密碼，刷完請先設定
 
 ## 授權

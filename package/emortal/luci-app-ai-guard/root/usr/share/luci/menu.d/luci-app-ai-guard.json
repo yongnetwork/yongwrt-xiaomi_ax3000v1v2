@@ -1,0 +1,14 @@
+{
+	"admin/network/ai_guard": {
+		"title": "AI 智能护航",
+		"order": 65,
+		"action": {
+			"type": "view",
+			"path": "ai_guard/overview"
+		},
+		"depends": {
+			"acl": [ "luci-app-ai-guard" ],
+			"uci": { "ai_guard": true }
+		}
+	}
+}

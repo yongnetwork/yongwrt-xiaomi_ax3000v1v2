@@ -1,0 +1,17 @@
+{
+	"luci-app-ai-guard": {
+		"description": "Grant UCI and ubus access for RA80V2 AI Guard",
+		"read": {
+			"uci": [ "ai_guard" ],
+			"ubus": {
+				"ai_guard": [ "status" ]
+			}
+		},
+		"write": {
+			"uci": [ "ai_guard" ],
+			"ubus": {
+				"ai_guard": [ "trigger_wifi" ]
+			}
+		}
+	}
+}

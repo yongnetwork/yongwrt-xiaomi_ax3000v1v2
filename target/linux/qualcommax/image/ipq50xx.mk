@@ -328,7 +328,12 @@ define Device/xiaomi_ax3000-v2
 		kmod-ath11k-ahb \
 		kmod-qca-nss-dp \
 		kmod-dsa-yt921x \
-		kmod-mtd-rw
+		kmod-mtd-rw \
+		-kmod-usb3 \
+		-kmod-usb-dwc3 \
+		-kmod-usb-dwc3-qcom \
+		-automount \
+		-losetup
 endef
 TARGET_DEVICES += xiaomi_ax3000-v2
 

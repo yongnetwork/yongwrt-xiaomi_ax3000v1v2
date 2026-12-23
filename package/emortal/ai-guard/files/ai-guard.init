@@ -1,0 +1,142 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+
+START=96
+STOP=10
+USE_PROCD=1
+
+NFT_TABLE="inet ai_guard_qos"
+
+setup_qos_nft() {
+	sysctl -qw net.netfilter.nf_conntrack_acct=1 2>/dev/null || true
+	nft delete table $NFT_TABLE 2>/dev/null || true
+	nft -f - <<'EOF'
+table inet ai_guard_qos {
+	chain postrouting {
+		type filter hook postrouting priority mangle - 5; policy accept;
+		ct mark & 0x000000f0 == 0x00000010 ip dscp set ef
+		ct mark & 0x000000f0 == 0x00000010 ip6 dscp set ef
+		ct mark & 0x000000f0 == 0x00000020 ip dscp set af41
+		ct mark & 0x000000f0 == 0x00000020 ip6 dscp set af41
+		ct mark & 0x000000f0 == 0x00000030 ip dscp set cs1
+		ct mark & 0x000000f0 == 0x00000030 ip6 dscp set cs1
+	}
+}
+EOF
+}
+
+cleanup_qos_nft() {
+	nft delete table $NFT_TABLE 2>/dev/null || true
+}
+
+start_ml_qosd() {
+	local enabled lan_iface window_sec bulk_mbps game_pkt_bytes
+	config_get_bool enabled ml_qosd enabled 0
+	if [ "$enabled" -ne 1 ]; then
+		cleanup_qos_nft
+		rm -f /var/run/ai-guard/ml-qosd.json
+		return
+	fi
+
+	config_get lan_iface ml_qosd lan_iface "br-lan"
+	config_get window_sec ml_qosd window_sec "8"
+	config_get bulk_mbps ml_qosd bulk_mbps "12"
+	config_get game_pkt_bytes ml_qosd game_pkt_bytes "380"
+
+	setup_qos_nft
+
+	procd_open_instance ml_qosd
+	procd_set_param command /usr/sbin/ml-qosd \
+		-i "$lan_iface" \
+		-w "$window_sec" \
+		-b "$bulk_mbps" \
+		-g "$game_pkt_bytes"
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+start_ping_guard() {
+	local enabled targets wan_iface interval_ms k_slack h_thresh
+	local max_dl min_dl max_ul min_ul control_sqm
+	config_get_bool enabled ping_guard enabled 0
+	if [ "$enabled" -ne 1 ]; then
+		rm -f /var/run/ai-guard/ping-guard.json
+		return
+	fi
+
+	config_get targets ping_guard targets "1.1.1.1,8.8.8.8,9.9.9.9"
+	config_get wan_iface ping_guard wan_iface ""
+	config_get interval_ms ping_guard interval_ms "250"
+	config_get k_slack ping_guard k_slack "4"
+	config_get h_thresh ping_guard h_thresh "15"
+	config_get max_dl ping_guard max_dl_kbps "560000"
+	config_get min_dl ping_guard min_dl_kbps "120000"
+	config_get max_ul ping_guard max_ul_kbps "100000"
+	config_get min_ul ping_guard min_ul_kbps "25000"
+	config_get_bool control_sqm ping_guard control_sqm 1
+
+	procd_open_instance ping_guard
+	procd_set_param command /usr/sbin/ping-guard \
+		-t "$targets" \
+		-i "$interval_ms" \
+		-k "$k_slack" \
+		-h "$h_thresh" \
+		-D "$max_dl" \
+		-d "$min_dl" \
+		-U "$max_ul" \
+		-u "$min_ul" \
+		-c "$control_sqm"
+	[ -n "$wan_iface" ] && procd_append_param command -w "$wan_iface"
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+start_wifi_ai_guard() {
+	local enabled auto_switch band_mode eval_interval cooldown min_gain
+	config_get_bool enabled wifi_ai_guard enabled 0
+	if [ "$enabled" -ne 1 ]; then
+		rm -f /var/run/ai-guard/wifi-ai-guard.json
+		return
+	fi
+
+	config_get_bool auto_switch wifi_ai_guard auto_switch 0
+	config_get band_mode wifi_ai_guard band_mode "3"
+	config_get eval_interval wifi_ai_guard eval_interval "300"
+	config_get cooldown wifi_ai_guard switch_cooldown "3600"
+	config_get min_gain wifi_ai_guard min_gain "0.18"
+
+	procd_open_instance wifi_ai_guard
+	procd_set_param command /usr/sbin/wifi-ai-guard \
+		-a "$auto_switch" \
+		-b "$band_mode" \
+		-i "$eval_interval" \
+		-c "$cooldown" \
+		-g "$min_gain"
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}
+
+start_service() {
+	mkdir -p /var/run/ai-guard
+	config_load ai_guard
+	start_ml_qosd
+	start_ping_guard
+	start_wifi_ai_guard
+}
+
+stop_service() {
+	cleanup_qos_nft
+	rm -f /var/run/ai-guard/ml-qosd.json \
+	      /var/run/ai-guard/ping-guard.json \
+	      /var/run/ai-guard/wifi-ai-guard.json
+}
+
+service_triggers() {
+	procd_add_reload_trigger "ai_guard"
+}

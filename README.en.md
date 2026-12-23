@@ -1,14 +1,14 @@
-![Yongwrt for Xiaomi AX3000 V1 / V2](https://www.getpicion.com/wp-content/uploads/2026/12/image-9.png)
+![AX3000v1 for Xiaomi AX3000 V1 / V2](https://www.getpicion.com/wp-content/uploads/2026/12/image-9.png)
 
-# Yongwrt for Xiaomi AX3000 V1 / V2
+# AX3000v1 for Xiaomi AX3000 V1 / V2
 
 [简体中文](README.md) | [繁體中文](README.zh-TW.md) | **English**
 
-Yongwrt firmware source for the Xiaomi AX3000 (RA80 / RA80V2, IPQ5018), based on the [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) openwrt-25.12 branch (upstream commit `3a0f609352e0`). The original ImmortalWrt readme is in [README-ImmortalWrt.md](README-ImmortalWrt.md).
+AX3000v1 firmware source for the Xiaomi AX3000 (RA80 / RA80V2, IPQ5018), based on the [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) openwrt-25.12 branch (upstream commit `3a0f609352e0`). The original ImmortalWrt readme is in [README-ImmortalWrt.md](README-ImmortalWrt.md).
 
 This repository holds the firmware source only. It does not include U-Boot.
 
-**Firmware downloads: <https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/releases/latest>**
+**Firmware downloads: <https://github.com/sharkcpt/yongwrt-xiaomi_ax3000v1v2/releases/latest>**
 
 **Flashing guide: <https://www.getpicion.com/archives/3856>**
 
@@ -37,7 +37,7 @@ V1 and V2 use different switch chips, so **their firmware is not interchangeable
 - **V1**: fixed console pins and buttons, added the fourth LED. On both versions the WAN LED follows the WAN port.
 - **NAND**: falls back to 4-bit ECC on flash with a small OOB (the W25N01GW in some newer V2 units).
 - **U-Boot environment**: `fw_printenv` / `fw_setenv` detect the environment size automatically.
-- **Default hostname**: Yongwrt.
+- **Default hostname**: AX3000v1.
 - **Kernel module feed**: a new `CONFIG_KMODS_REPO` option points the image's kmods feed at a self-hosted repository, see below.
 
 The tree also carries the same author's changes for other qualcommax devices (AX1800, AX6000, Redmi AX5400, CMCC MR3000D-CI and others). They share kernel patches with the AX3000, so they are kept.
@@ -61,7 +61,7 @@ Both passed the acceptance checks: WAN came up at 1 Gbps on each of 3 cold boots
 You need a Linux build host with the same prerequisites as ImmortalWrt.
 
 ```sh
-git clone https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2.git
+git clone https://github.com/sharkcpt/yongwrt-xiaomi_ax3000v1v2.git
 cd yongwrt-xiaomi_ax3000v1v2
 ./scripts/feeds update -a
 ./scripts/feeds install -a
@@ -95,7 +95,7 @@ Feed revisions used for the build:
 ## Defaults
 
 - Web/SSH at `192.168.1.1`, user `root`, no password
-- Hostname `Yongwrt`
+- Hostname `AX3000v1`
 - Wi-Fi has no password by default: set one after flashing
 
 ## License

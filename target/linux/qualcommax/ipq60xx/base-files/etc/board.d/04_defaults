@@ -5,7 +5,7 @@ board_config_update
 
 case "$(board_name)" in
 xiaomi,ax1800)
-	ucidef_set_hostname "Yongwrt"
+	ucidef_set_hostname "AX3000v1"
 	;;
 esac
 

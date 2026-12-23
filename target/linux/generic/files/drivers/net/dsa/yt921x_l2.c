@@ -1047,6 +1047,20 @@ int yt921x_8021q_setup(struct yt921x_priv *priv)
 	if (res)
 		return res;
 
+	/*
+	 * In dual-conduit 802.1Q mode, VLAN membership and PORTn_ISOLATION are
+	 * the sole boundary between WAN (eth0) and LAN (eth1). Clear the stock
+	 * IGMP/MLD bypass flags so multicast control reports never leak across
+	 * conduits (e.g. Wi-Fi/LAN vbid=1 reports spilling onto eth0).
+	 */
+	for (unsigned int p = 0; p < YT921X_PORT_NUM; p++) {
+		res = yt921x_reg_clear_bits(priv, YT921X_MCAST_PORT_POLICYn(p),
+					    YT921X_MCAST_PORT_POLICY_VLAN_LEAKY |
+					    YT921X_MCAST_PORT_POLICY_IGMP_BYPASS_ISO);
+		if (res)
+			return res;
+	}
+
 	dsa_switch_for_each_port(dp, ds) {
 		if (!dsa_port_is_user(dp) && !dsa_port_is_cpu(dp))
 			continue;
@@ -1673,7 +1687,8 @@ yt921x_bridge_flags(struct yt921x_priv *priv, int port,
 			u32 ports_mask;
 
 			ports_mask = yt921x_dsa_bridge_ports(ds, bdev);
-			ports_mask |= priv->cpu_ports_mask;
+			ports_mask |= priv->tag_8021q ? BIT(dp->cpu_dp->index)
+						      : priv->cpu_ports_mask;
 			res = yt921x_bridge(priv, ports_mask);
 			if (res)
 				return res;
