@@ -1,0 +1,44 @@
+From: fabio <sharkcpt123@gmail.com>
+Subject: [PATCH] nft_fullcone: do not clobber an external conntrack notifier
+
+On Linux 6.12 without CONFIG_NF_CONNTRACK_CHAIN_EVENTS, net->ct.nf_conntrack_event_cb
+holds a single notifier pointer. Previously nft_fullcone_init() set
+ct_event_notifier_registered = 1 even when it skipped registration because another
+subsystem (such as qca-nss-ecm) already owned the slot, and nft_fullcone_common_destory()
+unconditionally called nf_conntrack_unregister_notifier(ctx->net), clearing ECM's
+conntrack notifier on firewall reloads.
+
+Only mark ct_event_notifier_registered when we actually registered our notifier,
+and only unregister if our own ct_event_notifier is still the active callback.
+Passive GC in check_mapping() continues to purge expired mappings safely.
+---
+--- a/src/nft_ext_fullcone.c
++++ b/src/nft_ext_fullcone.c
+@@ -164,14 +164,15 @@
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0) && !defined(CONFIG_NF_CONNTRACK_CHAIN_EVENTS)
+ 		if (!READ_ONCE(ctx->net->ct.nf_conntrack_event_cb)) {
+ 			nf_conntrack_register_notifier(ctx->net, &ct_event_notifier);
++		} else {
++			register_ct_notifier_ret = -EBUSY;
+ 		}
+ #else
+ 		register_ct_notifier_ret = nf_conntrack_register_notifier(ctx->net, &ct_event_notifier);
+ #endif
+ 
+ 		if (register_ct_notifier_ret) {
+-			/* non-zero means failure */
+-			pr_warn("failed to register a conntrack notifier. Disable active GC for mappings.\n");
++			pr_debug("nft_fullcone_init(): conntrack notifier busy; using passive GC.\n");
+ 		} else {
+ 			ct_event_notifier_registered = 1;
+ 			pr_debug("nft_fullcone_init(): ct_event_notifier registered\n");
+@@ -254,7 +255,8 @@
+ 	if (module_refer_count == 0) {
+ 		if (ct_event_notifier_registered) {
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0) && !defined(CONFIG_NF_CONNTRACK_CHAIN_EVENTS)
+-			nf_conntrack_unregister_notifier(ctx->net);
++			if (READ_ONCE(ctx->net->ct.nf_conntrack_event_cb) == &ct_event_notifier)
++				nf_conntrack_unregister_notifier(ctx->net);
+ #else
+ 			nf_conntrack_unregister_notifier(ctx->net, &ct_event_notifier);
+ #endif
