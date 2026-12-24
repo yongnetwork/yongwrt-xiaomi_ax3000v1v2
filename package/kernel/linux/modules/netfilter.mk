@@ -331,6 +331,8 @@ define KernelPackage/ipt-ipopt
   FILES:=$(foreach mod,$(IPT_IPOPT-m),$(LINUX_DIR)/net/$(mod).ko)
   AUTOLOAD:=$(call AutoProbe,$(notdir $(IPT_IPOPT-m)))
   $(call AddDepends/ipt)
+  # The ECM DSCP remark patch makes xt_DSCP use the conntrack extension.
+  DEPENDS+= +kmod-nf-conntrack
 endef
 
 define KernelPackage/ipt-ipopt/description

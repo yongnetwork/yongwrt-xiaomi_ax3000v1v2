@@ -32,3 +32,22 @@ CONFIG_NSS_DRV_WIFI_EXT_VDEV_ENABLE=y
 CONFIG_ALL_KMODS=y
 CONFIG_KMODS_REPO="https://pub-8f420f5d71844883a405d626739a0f4c.r2.dev"
 CONFIG_FEED_nss_packages=m
+# CONFIG_PACKAGE_kmod-ath5k is not set
+# CONFIG_PACKAGE_kmod-ath10k-sdio is not set
+# CONFIG_PACKAGE_kmod-qca-nss-crypto is not set
+# ALL_KMODS would select every optional NSS client. They share one build and several
+# of them do not compile on this kernel, so keep only PPPoE (as the PR build did).
+# CONFIG_PACKAGE_kmod-qca-nss-drv-tun6rd is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-l2tpv2 is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-pptp is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-map-t is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-gre is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-tunipip6 is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-qdisc is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-igs is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-netlink is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-eogremgr is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-vxlanmgr is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-match is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-mirror is not set
+# CONFIG_PACKAGE_kmod-qca-nss-drv-wifi-meshmgr is not set
