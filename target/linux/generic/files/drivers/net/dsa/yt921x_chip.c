@@ -1162,7 +1162,7 @@ static int yt921x_chip_setup_dsa(struct yt921x_priv *priv)
 	/* Multicast control plane defaults from stock path:
 	 * - router ports pinned to CPU conduits
 	 * - report/query/leave processing allowed
-	 * - IGMP control traffic bypasses storm/meter/isolation gates
+	 * - IGMP control traffic bypasses storm and meter gates
 	 * - fast leave disabled until requested by bridge flags
 	 */
 	ctrl = priv->cpu_ports_mask & YT921X_MCAST_STATIC_ROUTER_PORT_M;
@@ -1178,17 +1178,25 @@ static int yt921x_chip_setup_dsa(struct yt921x_priv *priv)
 	if (res)
 		return res;
 
+	/* Stock firmware also lets IGMP/MLD frames bypass port isolation and
+	 * VLAN membership (IGMP_BYPASS_ISO, VLAN_LEAKY). Isolation is what
+	 * keeps the WAN port apart from the LAN ports, so with those bits set
+	 * LAN reports go out of the WAN port and WAN queries reach the LAN
+	 * ports. Clear them and let these frames follow the same rules as any
+	 * other.
+	 */
 	ctrl = YT921X_MCAST_PORT_POLICY_BYPASS_FLOW_METER |
 	       YT921X_MCAST_PORT_POLICY_BYPASS_PORT_METER |
 	       YT921X_MCAST_PORT_POLICY_BYPASS_STORM |
 	       YT921X_MCAST_PORT_POLICY_REPORT_ALLOW |
 	       YT921X_MCAST_PORT_POLICY_QUERY_ALLOW |
-	       YT921X_MCAST_PORT_POLICY_VLAN_LEAKY |
-	       YT921X_MCAST_PORT_POLICY_LEAVE_ALLOW |
-	       YT921X_MCAST_PORT_POLICY_IGMP_BYPASS_ISO;
+	       YT921X_MCAST_PORT_POLICY_LEAVE_ALLOW;
 	for (port = 0; port < YT921X_PORT_NUM; port++) {
 		res = yt921x_reg_update_bits(priv, YT921X_MCAST_PORT_POLICYn(port),
-					     ctrl, ctrl);
+					     ctrl |
+					     YT921X_MCAST_PORT_POLICY_VLAN_LEAKY |
+					     YT921X_MCAST_PORT_POLICY_IGMP_BYPASS_ISO,
+					     ctrl);
 		if (res)
 			return res;
 	}
