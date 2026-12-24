@@ -39,6 +39,8 @@ V1 和 V2 的交换芯片不同，固件**不能混刷**。看官方后台系统
 - **U-Boot 环境变量**:`fw_printenv` / `fw_setenv` 自动识别环境变量大小。
 - **默认主机名**:Yongwrt。
 - **内核模块源**:新增 `CONFIG_KMODS_REPO` 选项，镜像里的 kmods 源指向自建仓库，见下文。
+- **组播隔离(V2)**:YT9215S 的 IGMP/MLD 报文不再绕过端口隔离。之前 LAN 设备的组播报告会从 WAN 口发出去,WAN 侧的组播查询也会进到 LAN 口。普通的广播、组播数据本来就是隔离的。
+- **FullCone NAT**:防火墙重载时不再清掉其他模块(例如 NSS 的 ECM)注册的连接跟踪通知。补丁来自 fabio([#1](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/pull/1))。
 
 源码树里还有同一作者其他 qualcommax 机型(AX1800、AX6000、红米 AX5400、移动 MR3000D-CI 等)的改动。它们和 AX3000 共用内核补丁，所以一起保留。
 
@@ -55,6 +57,45 @@ V1、V2 都已刷入闪存实测(V2 2026-12-07,V1 2026-12-15),同一条宽带(�
 两台不是同一天、同一位置测的，无线数据只能大致对比。
 
 验收项目两台都通过：拔电冷启动 3 次，每次 WAN 都是 1 Gbps;长按复位键 10 秒恢复出厂;保留配置 `sysupgrade`。
+
+## V2 NSS 版(可选)
+
+V2 另有一个 NSS 版：有线转发和两个频段的无线都交给 IPQ5018 自带的 NSS 网络处理器，路由器 CPU 几乎不用干活。**只有 V2 有 NSS 版。**
+
+源码在 [`nss` 分支](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/tree/nss),基于 fabio 提交的 [#1](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/pull/1)。在它的基础上：保留原来的无线默认设置(国家码 CN、5 GHz 80 MHz),去掉 1200/1296 MHz 超频,NSS 预留内存只在 NSS 版生效。
+
+| 项目 | 普通版 | NSS 版 |
+| --- | --- | --- |
+| 有线 NAT | 内核转发 + 软件 flow offload | NSS 12.5 + ECM 加速，含 PPPoE |
+| 无线 | 内核转发 | ath11k NSS 卸载(2.4 GHz 和 5 GHz) |
+| 开机后可用内存 | 约 45 MiB | 约 35 MiB |
+| 固件文件名 | `*-xiaomi_ax3000-v2-*` | `*-xiaomi_ax3000-v2-nss-*` |
+
+同一台 V2、同一部手机、同一位置实测(2026-12-24,局域网内有线电脑和 5 GHz 手机互传):
+
+| | 普通版 | NSS 版 |
+| --- | --- | --- |
+| 有线 → 手机 | 226 Mbps | 247 Mbps |
+| 手机 → 有线 | 301 Mbps | 329 Mbps |
+| 路由器 CPU | 30–47% | 2–7% |
+
+两版的无线速度都被手机限住(250–400 Mbps),NSS 版的好处主要是 CPU 占用低。还测过：连续运行 14 小时无重启、内存平稳;防火墙重载后 ECM 加速正常;WAN/LAN 隔离(广播、组播、IGMP)用交换机端口计数核对;重启 3 次;普通版和 NSS 版之间保留配置互刷。**没测过 PPPoE 拨号**,也只在原厂 U-Boot 的 V2 上刷过。
+
+注意:
+
+- NSS 版关掉软件 flow offload,改由 ECM 加速。从 NSS 版刷回普通版后 flow offload 仍是关的，需要的话在「网络 → 防火墙」里重新打开。
+- NSS 版面向普通的 LAN 网桥，不支持开了 VLAN 过滤的网桥，需要 VLAN 请用普通版。
+- NSS 版的内核配置和普通版不同，kmod 是单独一套，同样放在自建源里，固件已经配好。
+
+编译 NSS 版:
+
+```sh
+git clone -b nss https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2.git
+cd yongwrt-xiaomi_ax3000v1v2
+bash scripts/build-ra80v2-nss.sh
+```
+
+脚本会改写 `feeds.conf` 和 `.config`,打上 NSS 补丁后编译。NSS 组件来自 [qosmio 的 NSS 12.5 feed](https://github.com/qosmio/nss-packages/tree/0d970dbf0185e3f53709bd803e8a466598023c57),无线补丁来自 [qosmio 的 ath11k NSS 实现](https://github.com/qosmio/openwrt-ipq/tree/92a2d104145c8d265851c4b388a41bd8e9c21cd9/package/kernel/mac80211/patches/nss),QCN6122 双射频修复参考 [ADCDS 的 IPQ5018 移植](https://github.com/ADCDS/openwrt-xiaomi-ax3000t-rd03v2/blob/492a85d13569cf73f049db4f0a1d00b3e946910b/docs/nss-wifi-validation.md),交换芯片 802.1Q 标签模式参考 [ExtremeBoy 的 YT9215S 实现](https://github.com/kuncy7/openwrt-nss-edma/pull/72)。
 
 ## 编译
 

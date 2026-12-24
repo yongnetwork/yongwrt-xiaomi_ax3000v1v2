@@ -39,6 +39,8 @@ V1 and V2 use different switch chips, so **their firmware is not interchangeable
 - **U-Boot environment**: `fw_printenv` / `fw_setenv` detect the environment size automatically.
 - **Default hostname**: Yongwrt.
 - **Kernel module feed**: a new `CONFIG_KMODS_REPO` option points the image's kmods feed at a self-hosted repository, see below.
+- **Multicast isolation (V2)**: IGMP and MLD frames on the YT9215S no longer bypass port isolation. Before, reports from LAN devices left through the WAN port and multicast queries from the WAN side reached the LAN ports. Ordinary broadcast and multicast data was already isolated.
+- **FullCone NAT**: a firewall reload no longer removes the conntrack notifier another module (such as the NSS ECM) registered. Patch by fabio ([#1](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/pull/1)).
 
 The tree also carries the same author's changes for other qualcommax devices (AX1800, AX6000, Redmi AX5400, CMCC MR3000D-CI and others). They share kernel patches with the AX3000, so they are kept.
 
@@ -55,6 +57,45 @@ Both V1 and V2 were flashed and tested (V2 on 2026-12-07, V1 on 2026-12-15) on t
 The two units were not tested on the same day or at the same spot, so the wireless numbers only compare roughly.
 
 Both passed the acceptance checks: WAN came up at 1 Gbps on each of 3 cold boots; holding the reset button for 10 seconds restores the defaults; `sysupgrade` keeping settings works.
+
+## V2 NSS build (optional)
+
+The V2 also has an NSS build: wired forwarding and both Wi-Fi bands are handed to the NSS network processor in the IPQ5018, so the router CPU has almost nothing to do. **Only the V2 has an NSS build.**
+
+The source is on the [`nss` branch](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/tree/nss), based on [#1](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/pull/1) by fabio. On top of it: the usual wireless defaults are kept (country CN, 5 GHz at 80 MHz), the 1200/1296 MHz overclock is dropped, and the NSS memory reservation only applies to the NSS build.
+
+| | Standard build | NSS build |
+| --- | --- | --- |
+| Wired NAT | Kernel forwarding + software flow offload | NSS 12.5 + ECM acceleration, PPPoE included |
+| Wireless | Kernel forwarding | ath11k NSS offload (2.4 GHz and 5 GHz) |
+| Free memory after boot | About 45 MiB | About 35 MiB |
+| Image file names | `*-xiaomi_ax3000-v2-*` | `*-xiaomi_ax3000-v2-nss-*` |
+
+Measured on the same V2 with the same phone in the same spot (2026-12-24, wired PC and 5 GHz phone on the LAN):
+
+| | Standard build | NSS build |
+| --- | --- | --- |
+| Wired → phone | 226 Mbps | 247 Mbps |
+| Phone → wired | 301 Mbps | 329 Mbps |
+| Router CPU | 30–47% | 2–7% |
+
+On both builds the phone limits the wireless speed (250–400 Mbps); the main gain of the NSS build is the low CPU load. Also tested: 14 hours of continuous running with no reboot and steady memory; ECM acceleration still working after firewall reloads; WAN/LAN isolation (broadcast, multicast, IGMP) checked with the switch port counters; 3 reboots; switching between the standard and NSS builds with `sysupgrade`, keeping settings. **PPPoE dial-up was not tested**, and it has only been flashed on a V2 with the stock U-Boot.
+
+Notes:
+
+- The NSS build turns off software flow offload and lets ECM accelerate instead. After going back from the NSS build to the standard build, flow offload stays off; turn it on again under Network → Firewall if you want it.
+- The NSS build is meant for a plain LAN bridge and does not support a VLAN-filtering bridge. Use the standard build if you need VLANs.
+- The NSS kernel configuration differs from the standard one, so its kmods are a separate set. They are on the same self-hosted repository, and the image already points there.
+
+To build the NSS image:
+
+```sh
+git clone -b nss https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2.git
+cd yongwrt-xiaomi_ax3000v1v2
+bash scripts/build-ra80v2-nss.sh
+```
+
+The script rewrites `feeds.conf` and `.config`, applies the NSS patches and builds. The NSS components come from [qosmio's NSS 12.5 feed](https://github.com/qosmio/nss-packages/tree/0d970dbf0185e3f53709bd803e8a466598023c57), the wireless patches from [qosmio's ath11k NSS work](https://github.com/qosmio/openwrt-ipq/tree/92a2d104145c8d265851c4b388a41bd8e9c21cd9/package/kernel/mac80211/patches/nss); the QCN6122 dual-radio fixes follow [ADCDS's IPQ5018 port](https://github.com/ADCDS/openwrt-xiaomi-ax3000t-rd03v2/blob/492a85d13569cf73f049db4f0a1d00b3e946910b/docs/nss-wifi-validation.md), and the switch 802.1Q tagging follows [ExtremeBoy's YT9215S work](https://github.com/kuncy7/openwrt-nss-edma/pull/72).
 
 ## Building
 
