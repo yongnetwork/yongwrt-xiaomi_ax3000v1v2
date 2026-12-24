@@ -1,5 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0-only
 
+/ {
+	reserved-memory {
+		nss_region: memory@40000000 {
+			no-map;
+			reg = <0x0 0x40000000 0x0 0x800000>;
+		};
+	};
+};
+
 &soc {
 	nss-common {
 		compatible = "qcom,nss-common";

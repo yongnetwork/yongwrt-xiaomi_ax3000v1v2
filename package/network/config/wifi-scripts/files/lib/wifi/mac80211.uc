@@ -51,13 +51,13 @@ for (let phy_name, phy in board.wlan) {
 
 		let band = info.bands[band_name];
 		let rband = radio.bands[band_name];
-		let channel = "auto";
+		let channel = rband.default_channel ?? "auto";
 
 		let width = band.max_width;
 		if (band_name == "2G")
-			width = (width >= 40) ? 40 : 20;
-		else if (width > 160)
-			width = 160;
+			width = 20;
+		else if (width > 80)
+			width = 80;
 
 		let htmode = filter(htmode_order, (m) => band[lc(m)])[0];
 		if (htmode)
@@ -96,21 +96,14 @@ for (let phy_name, phy in board.wlan) {
 		if (length(info.radios) > 0)
 			id += `\nset ${s}.radio='${radio.index}'`;
 
-		let extra_radio_opts = "";
-		if (band_name == '2g')
-			extra_radio_opts += `set ${s}.noscan='1'\n`;
-		else if (band_name == '5g')
-			extra_radio_opts += `set ${s}.acs_exclude_dfs='1'\n`;
-
 		print(`set ${s}=wifi-device
 set ${s}.type='mac80211'
 set ${s}.${id}
 set ${s}.band='${band_name}'
 set ${s}.channel='${channel}'
 set ${s}.htmode='${htmode}'
-set ${s}.country='${country || "US"}'
-set ${s}.cell_density='0'
-${extra_radio_opts}set ${s}.num_global_macaddr='${num_global_macaddr || ''}'
+set ${s}.country='${country || "CN"}'
+set ${s}.num_global_macaddr='${num_global_macaddr || ''}'
 
 set ${si}=wifi-iface
 set ${si}.device='${name}'
