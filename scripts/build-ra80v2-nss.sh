@@ -60,5 +60,5 @@ if [[ ${1-} != --configure-only ]]; then
 	export DOWNLOAD_MIRROR="${DOWNLOAD_MIRROR:-https://sources.openwrt.org}"
 	export CURL_OPTIONS="${CURL_OPTIONS:---max-time 60}"
 	make download -j"${JOBS:-$(nproc)}"
-	make -j"${JOBS:-$(nproc)}" V=s
+	make -j"${JOBS:-$(nproc)}" IGNORE_ERRORS=m V=s
 fi

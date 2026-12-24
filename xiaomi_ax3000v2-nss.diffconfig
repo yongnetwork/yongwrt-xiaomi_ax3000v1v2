@@ -35,6 +35,7 @@ CONFIG_FEED_nss_packages=m
 # CONFIG_PACKAGE_kmod-ath5k is not set
 # CONFIG_PACKAGE_kmod-ath10k-sdio is not set
 # CONFIG_PACKAGE_kmod-qca-nss-crypto is not set
+# CONFIG_PACKAGE_kmod-qca-mcs is not set
 # ALL_KMODS would select every optional NSS client. They share one build and several
 # of them do not compile on this kernel, so keep only PPPoE (as the PR build did).
 # CONFIG_PACKAGE_kmod-qca-nss-drv-tun6rd is not set

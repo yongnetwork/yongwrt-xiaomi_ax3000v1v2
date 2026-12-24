@@ -141,7 +141,7 @@ make -j$(nproc) IGNORE_ERRORS=m
 bash scripts/build-ra80v2-nss.sh
 ```
 
-此入口选择 RA80V2 和适合 256 MiB RAM 的 NSS 配置，生成含有线 NAT、PPPoE 和双频 ath11k NSS 加速的镜像。2.4 GHz IPQ5018 和 5 GHz QCN6122 都使用 NSS 12.5 的无线数据通路。YT9215S 的 WAN 和 LAN 仍走各自的 CPU 通道。编译错误会直接停止构建。
+此入口选择 RA80V2 和适合 256 MiB RAM 的 NSS 配置，生成含有线 NAT、PPPoE 和双频 ath11k NSS 加速的镜像。2.4 GHz IPQ5018 和 5 GHz QCN6122 都使用 NSS 12.5 的无线数据通路。YT9215S 的 WAN 和 LAN 仍走各自的 CPU 通道。镜像需要的软件包编译失败会停止构建;其余可选 kmod 编译失败只跳过该 kmod。
 
 无线 NSS 配置固定使用 backports 6.18.26 和适配补丁，内核为 Linux 6.12.103。设备树保留 RA80V2 的射频校准和 QCN6122 复位配置。此配置面向普通 AP，使用独立端口和普通网桥。需要 VLAN 过滤网桥时请使用常规构建。
 
