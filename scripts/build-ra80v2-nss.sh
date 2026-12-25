@@ -44,14 +44,23 @@ for forbidden in PACKAGE_kmod-nf-flow PACKAGE_kmod-nft-offload; do
 		exit 1
 	fi
 done
-for option in TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_ax3000-v2 \
-		PACKAGE_kmod-dsa-yt921x PACKAGE_kmod-qca-nss-dp PACKAGE_kmod-qca-nss-drv \
+for option in TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_xiaomi_ax3000-v1 \
+		TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_xiaomi_ax3000-v2 \
+		PACKAGE_kmod-qca-nss-dp PACKAGE_kmod-qca-nss-drv \
 		PACKAGE_kmod-qca-nss-ecm PACKAGE_kmod-qca-nss-drv-pppoe \
 		PACKAGE_nss-firmware-ipq50xx NSS_FIRMWARE_VERSION_12_5 NSS_MEM_PROFILE_LOW \
 		PACKAGE_kmod-ath11k PACKAGE_kmod-ath11k-ahb ATH11K_NSS_SUPPORT \
 		NSS_DRV_WIFIOFFLOAD_ENABLE NSS_DRV_WIFI_EXT_VDEV_ENABLE; do
 	grep -Fxq "CONFIG_$option=y" .config || {
-		printf 'Required RA80V2 NSS setting missing: CONFIG_%s=y\n' "$option" >&2
+		printf 'Required AX3000 NSS setting missing: CONFIG_%s=y\n' "$option" >&2
+		exit 1
+	}
+done
+
+# Per-device rootfs: each switch driver goes into its own device's image.
+for option in PACKAGE_kmod-dsa-qca8k PACKAGE_kmod-dsa-yt921x; do
+	grep -Eq "^CONFIG_$option=[ym]$" .config || {
+		printf 'Required AX3000 switch driver missing: CONFIG_%s\n' "$option" >&2
 		exit 1
 	}
 done

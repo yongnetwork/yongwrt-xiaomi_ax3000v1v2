@@ -37,19 +37,25 @@ disable_conflicting_fw_offload() {
 boot() {
 	local switch usable=0
 
-	[ "$(board_name 2>/dev/null)" = xiaomi,ax3000-v2 ] ||
-		[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = xiaomi,ax3000-v2 ] ||
-		return 0
+	local board tagger
+
+	board="$(board_name 2>/dev/null)"
+	[ -n "$board" ] || board="$(cat /tmp/sysinfo/board_name 2>/dev/null)"
+	case "$board" in
+	xiaomi,ax3000-v1) tagger=qca-8021q ;;	# QCA8337
+	xiaomi,ax3000-v2) tagger=yt921x-8021q ;;	# YT9215S
+	*) return 0 ;;
+	esac
 	[ -d /proc/sys/dev/nss/general ] || return 0
 
 	for switch in /sys/class/net/*/dsa/tagging; do
 		[ -r "$switch" ] || continue
-		[ "$(cat "$switch")" = yt921x-8021q ] || continue
+		[ "$(cat "$switch")" = "$tagger" ] || continue
 		usable=1
 	done
 
 	if [ "$usable" -ne 1 ]; then
-		logger -t ra80v2-nss 'YT9215S VLAN tagger unavailable'
+		logger -t ra80v2-nss "switch VLAN tagger $tagger unavailable"
 		return 1
 	fi
 

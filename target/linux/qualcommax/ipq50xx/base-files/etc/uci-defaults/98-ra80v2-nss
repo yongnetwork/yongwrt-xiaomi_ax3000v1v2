@@ -5,7 +5,10 @@
 
 . /lib/functions.sh
 
-[ "$(board_name 2>/dev/null)" = "xiaomi,ax3000-v2" ] || exit 0
+case "$(board_name 2>/dev/null)" in
+xiaomi,ax3000-v1|xiaomi,ax3000-v2) ;;
+*) exit 0 ;;
+esac
 [ -f /etc/modules.d/32-qca-nss-drv ] || exit 0
 
 uci -q batch <<'EOF'

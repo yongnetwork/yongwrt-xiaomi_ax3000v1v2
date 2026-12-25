@@ -358,8 +358,9 @@ endef
 
 define KernelPackage/ath11k/config
 	config ATH11K_NSS_SUPPORT
-		bool "RA80V2 dual-band NSS Wi-Fi offload"
-		depends on TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_ax3000-v2
+		bool "Xiaomi AX3000 dual-band NSS Wi-Fi offload"
+		depends on TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_ax3000-v1 || TARGET_qualcommax_ipq50xx_DEVICE_xiaomi_ax3000-v2 || \
+			TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_xiaomi_ax3000-v1 || TARGET_DEVICE_qualcommax_ipq50xx_DEVICE_xiaomi_ax3000-v2
 		depends on NSS_FIRMWARE_VERSION_12_5
 		default n
 
