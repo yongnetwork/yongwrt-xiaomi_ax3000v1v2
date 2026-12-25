@@ -58,18 +58,18 @@ V1、V2 都已刷入闪存实测(V2 2026-12-07,V1 2026-12-15),同一条宽带(�
 
 验收项目两台都通过：拔电冷启动 3 次，每次 WAN 都是 1 Gbps;长按复位键 10 秒恢复出厂;保留配置 `sysupgrade`。
 
-## V2 NSS 版(可选)
+## NSS 版(可选)
 
-V2 另有一个 NSS 版：有线转发和两个频段的无线都交给 IPQ5018 自带的 NSS 网络处理器，路由器 CPU 几乎不用干活。**只有 V2 有 NSS 版。**
+V1 和 V2 都另有一个 NSS 版：有线转发和两个频段的无线都交给 IPQ5018 自带的 NSS 网络处理器，路由器 CPU 几乎不用干活。V1 和 V2 的 NSS 版同样**不能混刷**。
 
-源码在 [`nss` 分支](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/tree/nss),基于 fabio 提交的 [#1](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/pull/1)。在它的基础上：保留原来的无线默认设置(国家码 CN、5 GHz 80 MHz),去掉 1200/1296 MHz 超频,NSS 预留内存只在 NSS 版生效。
+源码在 [`nss` 分支](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/tree/nss),基于 fabio 提交的 [#1](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/pull/1)。在它的基础上：保留原来的无线默认设置(国家码 CN、5 GHz 80 MHz),去掉 1200/1296 MHz 超频,NSS 预留内存只在 NSS 版生效。V1 的 QCA8337 交换芯片改用 802.1Q 标签模式(`qca-8021q`)把各网口交给 NSS,标签驱动移植自 [kuncy7 的 openwrt-nss-edma](https://github.com/kuncy7/openwrt-nss-edma/tree/c3po-tag-8021q)。
 
 | 项目 | 普通版 | NSS 版 |
 | --- | --- | --- |
 | 有线 NAT | 内核转发 + 软件 flow offload | NSS 12.5 + ECM 加速，含 PPPoE |
 | 无线 | 内核转发 | ath11k NSS 卸载(2.4 GHz 和 5 GHz) |
-| 开机后可用内存 | 约 45 MiB | 约 35 MiB |
-| 固件文件名 | `*-xiaomi_ax3000-v2-*` | `*-xiaomi_ax3000-v2-nss-*` |
+| 开机后可用内存(V2) | 约 45 MiB | 约 35 MiB |
+| 固件文件名 | `*-xiaomi_ax3000-v1-*`<br>`*-xiaomi_ax3000-v2-*` | `*-xiaomi_ax3000-v1-nss-*`<br>`*-xiaomi_ax3000-v2-nss-*` |
 
 同一台 V2、同一部手机、同一位置实测(2026-12-24,局域网内有线电脑和 5 GHz 手机互传):
 
@@ -81,10 +81,13 @@ V2 另有一个 NSS 版：有线转发和两个频段的无线都交给 IPQ5018 
 
 两版的无线速度都被手机限住(250–400 Mbps),NSS 版的好处主要是 CPU 占用低。还测过：连续运行 14 小时无重启、内存平稳;防火墙重载后 ECM 加速正常;WAN/LAN 隔离(广播、组播、IGMP)用交换机端口计数核对;重启 3 次;普通版和 NSS 版之间保留配置互刷。**没测过 PPPoE 拨号**,也只在原厂 U-Boot 的 V2 上刷过。
 
+V1 NSS 版实测(2026-12-24,中国移动 300M 宽带，外网测速受宽带上限):有线 4 线程下载 330.7 Mbps,路由器 CPU 约 6%(普通版 355.5 Mbps、CPU 约 34%);手机在 2–3 米处 5 GHz 355.61 / 45.15 Mbps,2.4 GHz 199.75 / 42.98 Mbps。还测过：连续运行 11 小时以上无重启、内存平稳;WAN/LAN 隔离(广播、组播、IGMP)用交换机端口计数核对;普通版保留配置升级到 NSS 版。V1 只在刷了自编 U-Boot 的机器上刷过。
+
 注意:
 
 - NSS 版关掉软件 flow offload,改由 ECM 加速。从 NSS 版刷回普通版后 flow offload 仍是关的，需要的话在「网络 → 防火墙」里重新打开。
 - NSS 版面向普通的 LAN 网桥，不支持开了 VLAN 过滤的网桥，需要 VLAN 请用普通版。
+- V1 的 WAN 和 LAN 共用一条到 CPU 的 1 Gbps 通道，千兆宽带同时跑满上下行时会受这条通道限制。
 - NSS 版的内核配置和普通版不同，kmod 是单独一套，同样放在自建源里，固件已经配好。
 
 编译 NSS 版:
@@ -95,7 +98,7 @@ cd yongwrt-xiaomi_ax3000v1v2
 bash scripts/build-ra80v2-nss.sh
 ```
 
-脚本会改写 `feeds.conf` 和 `.config`,打上 NSS 补丁后编译。NSS 组件来自 [qosmio 的 NSS 12.5 feed](https://github.com/qosmio/nss-packages/tree/0d970dbf0185e3f53709bd803e8a466598023c57),无线补丁来自 [qosmio 的 ath11k NSS 实现](https://github.com/qosmio/openwrt-ipq/tree/92a2d104145c8d265851c4b388a41bd8e9c21cd9/package/kernel/mac80211/patches/nss),QCN6122 双射频修复参考 [ADCDS 的 IPQ5018 移植](https://github.com/ADCDS/openwrt-xiaomi-ax3000t-rd03v2/blob/492a85d13569cf73f049db4f0a1d00b3e946910b/docs/nss-wifi-validation.md),交换芯片 802.1Q 标签模式参考 [ExtremeBoy 的 YT9215S 实现](https://github.com/kuncy7/openwrt-nss-edma/pull/72)。
+脚本会改写 `feeds.conf` 和 `.config`,打上 NSS 补丁后编译。NSS 组件来自 [qosmio 的 NSS 12.5 feed](https://github.com/qosmio/nss-packages/tree/0d970dbf0185e3f53709bd803e8a466598023c57),无线补丁来自 [qosmio 的 ath11k NSS 实现](https://github.com/qosmio/openwrt-ipq/tree/92a2d104145c8d265851c4b388a41bd8e9c21cd9/package/kernel/mac80211/patches/nss),QCN6122 双射频修复参考 [ADCDS 的 IPQ5018 移植](https://github.com/ADCDS/openwrt-xiaomi-ax3000t-rd03v2/blob/492a85d13569cf73f049db4f0a1d00b3e946910b/docs/nss-wifi-validation.md),交换芯片 802.1Q 标签模式参考 [ExtremeBoy 的 YT9215S 实现](https://github.com/kuncy7/openwrt-nss-edma/pull/72),QCA8337 的标签驱动来自 [kuncy7 的 openwrt-nss-edma](https://github.com/kuncy7/openwrt-nss-edma/tree/c3po-tag-8021q)。
 
 ## 编译
 
@@ -133,7 +136,7 @@ make -j$(nproc) IGNORE_ERRORS=m
 | routing | `cc66db23430a` |
 | telephony | `2618106d5846` |
 
-## 编译 RA80V2 NSS 固件
+## 编译 NSS 固件
 
 在 Linux 源码目录运行：
 
@@ -141,11 +144,11 @@ make -j$(nproc) IGNORE_ERRORS=m
 bash scripts/build-ra80v2-nss.sh
 ```
 
-此入口选择 RA80V2 和适合 256 MiB RAM 的 NSS 配置，生成含有线 NAT、PPPoE 和双频 ath11k NSS 加速的镜像。2.4 GHz IPQ5018 和 5 GHz QCN6122 都使用 NSS 12.5 的无线数据通路。YT9215S 的 WAN 和 LAN 仍走各自的 CPU 通道。镜像需要的软件包编译失败会停止构建;其余可选 kmod 编译失败只跳过该 kmod。
+此入口同时选择 V1(RA80)和 V2(RA80V2)以及适合 256 MiB RAM 的 NSS 配置，生成含有线 NAT、PPPoE 和双频 ath11k NSS 加速的镜像。2.4 GHz IPQ5018 和 5 GHz QCN6122 都使用 NSS 12.5 的无线数据通路。V2 的 YT9215S 的 WAN 和 LAN 仍走各自的 CPU 通道;V1 的 QCA8337 用 `qca-8021q` 标签，所有网口走 SGMII 一条通道。镜像需要的软件包编译失败会停止构建;其余可选 kmod 编译失败只跳过该 kmod。
 
-无线 NSS 配置固定使用 backports 6.18.26 和适配补丁，内核为 Linux 6.12.103。设备树保留 RA80V2 的射频校准和 QCN6122 复位配置。此配置面向普通 AP，使用独立端口和普通网桥。需要 VLAN 过滤网桥时请使用常规构建。
+无线 NSS 配置固定使用 backports 6.18.26 和适配补丁，内核为 Linux 6.12.103。设备树保留两款机型各自的射频校准和 QCN6122 复位配置。此配置面向普通 AP，使用独立端口和普通网桥。需要 VLAN 过滤网桥时请使用常规构建。
 
-产物在 `bin/targets/qualcommax/ipq50xx/`。先用 RA80V2 的 `initramfs-uImage.itb` 做内存启动。分别连接 2.4 GHz 和 5 GHz，从有线端到无线客户端双向传送持续流量，并检查：
+产物在 `bin/targets/qualcommax/ipq50xx/`。先用对应型号的 `initramfs-uImage.itb` 做内存启动。分别连接 2.4 GHz 和 5 GHz，从有线端到无线客户端双向传送持续流量，并检查：
 
 ```sh
 cat /sys/module/ath11k/parameters/nss_offload
@@ -154,9 +157,9 @@ ls /sys/kernel/debug/qca-nss-drv/stats/ | grep wifili
 find /sys/kernel/debug/ecm -name tcp_accelerated_count
 ```
 
-预期参数分别为 `1` 和 `2`。实测时观察 `wifili` 统计和 ECM 加速连接计数随流量增长。只有模块加载、两路无线实际通信和硬件计数均通过，才确认该台 RA80V2 上的无线卸载可用。
+预期参数分别为 `1` 和 `2`。实测时观察 `wifili` 统计和 ECM 加速连接计数随流量增长。只有模块加载、两路无线实际通信和硬件计数均通过，才确认该台路由器上的无线卸载可用。
 
-NSS 组件来自 [qosmio 的 NSS 12.5 feed](https://github.com/qosmio/nss-packages/tree/0d970dbf0185e3f53709bd803e8a466598023c57)。无线补丁来自 [qosmio 的 ath11k NSS 实现](https://github.com/qosmio/openwrt-ipq/tree/92a2d104145c8d265851c4b388a41bd8e9c21cd9/package/kernel/mac80211/patches/nss)，QCN6122 双射频及固件恢复修复参考 [ADCDS 的 IPQ5018 无线 NSS 移植](https://github.com/ADCDS/openwrt-xiaomi-ax3000t-rd03v2/blob/492a85d13569cf73f049db4f0a1d00b3e946910b/docs/nss-wifi-validation.md)。Motorcomm 标签模式参考 [ExtremeBoy 的 YT9215S 实现](https://github.com/kuncy7/openwrt-nss-edma/pull/72)。
+NSS 组件来自 [qosmio 的 NSS 12.5 feed](https://github.com/qosmio/nss-packages/tree/0d970dbf0185e3f53709bd803e8a466598023c57)。无线补丁来自 [qosmio 的 ath11k NSS 实现](https://github.com/qosmio/openwrt-ipq/tree/92a2d104145c8d265851c4b388a41bd8e9c21cd9/package/kernel/mac80211/patches/nss)，QCN6122 双射频及固件恢复修复参考 [ADCDS 的 IPQ5018 无线 NSS 移植](https://github.com/ADCDS/openwrt-xiaomi-ax3000t-rd03v2/blob/492a85d13569cf73f049db4f0a1d00b3e946910b/docs/nss-wifi-validation.md)。Motorcomm 标签模式参考 [ExtremeBoy 的 YT9215S 实现](https://github.com/kuncy7/openwrt-nss-edma/pull/72),QCA8337 的 `qca-8021q` 标签驱动来自 [kuncy7 的 openwrt-nss-edma](https://github.com/kuncy7/openwrt-nss-edma/tree/c3po-tag-8021q)。
 
 ## 默认设置
 

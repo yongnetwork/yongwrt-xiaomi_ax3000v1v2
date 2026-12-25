@@ -58,18 +58,18 @@ The two units were not tested on the same day or at the same spot, so the wirele
 
 Both passed the acceptance checks: WAN came up at 1 Gbps on each of 3 cold boots; holding the reset button for 10 seconds restores the defaults; `sysupgrade` keeping settings works.
 
-## V2 NSS build (optional)
+## NSS build (optional)
 
-The V2 also has an NSS build: wired forwarding and both Wi-Fi bands are handed to the NSS network processor in the IPQ5018, so the router CPU has almost nothing to do. **Only the V2 has an NSS build.**
+The V1 and the V2 each also have an NSS build: wired forwarding and both Wi-Fi bands are handed to the NSS network processor in the IPQ5018, so the router CPU has almost nothing to do. The V1 and V2 NSS images are **not interchangeable** either.
 
-The source is on the [`nss` branch](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/tree/nss), based on [#1](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/pull/1) by fabio. On top of it: the usual wireless defaults are kept (country CN, 5 GHz at 80 MHz), the 1200/1296 MHz overclock is dropped, and the NSS memory reservation only applies to the NSS build.
+The source is on the [`nss` branch](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/tree/nss), based on [#1](https://github.com/yongnetwork/yongwrt-xiaomi_ax3000v1v2/pull/1) by fabio. On top of it: the usual wireless defaults are kept (country CN, 5 GHz at 80 MHz), the 1200/1296 MHz overclock is dropped, and the NSS memory reservation only applies to the NSS build. The V1's QCA8337 switch uses an 802.1Q tagging mode (`qca-8021q`) to hand each port to NSS; the tagger is ported from [kuncy7's openwrt-nss-edma](https://github.com/kuncy7/openwrt-nss-edma/tree/c3po-tag-8021q).
 
 | | Standard build | NSS build |
 | --- | --- | --- |
 | Wired NAT | Kernel forwarding + software flow offload | NSS 12.5 + ECM acceleration, PPPoE included |
 | Wireless | Kernel forwarding | ath11k NSS offload (2.4 GHz and 5 GHz) |
-| Free memory after boot | About 45 MiB | About 35 MiB |
-| Image file names | `*-xiaomi_ax3000-v2-*` | `*-xiaomi_ax3000-v2-nss-*` |
+| Free memory after boot (V2) | About 45 MiB | About 35 MiB |
+| Image file names | `*-xiaomi_ax3000-v1-*`<br>`*-xiaomi_ax3000-v2-*` | `*-xiaomi_ax3000-v1-nss-*`<br>`*-xiaomi_ax3000-v2-nss-*` |
 
 Measured on the same V2 with the same phone in the same spot (2026-12-24, wired PC and 5 GHz phone on the LAN):
 
@@ -81,10 +81,13 @@ Measured on the same V2 with the same phone in the same spot (2026-12-24, wired 
 
 On both builds the phone limits the wireless speed (250–400 Mbps); the main gain of the NSS build is the low CPU load. Also tested: 14 hours of continuous running with no reboot and steady memory; ECM acceleration still working after firewall reloads; WAN/LAN isolation (broadcast, multicast, IGMP) checked with the switch port counters; 3 reboots; switching between the standard and NSS builds with `sysupgrade`, keeping settings. **PPPoE dial-up was not tested**, and it has only been flashed on a V2 with the stock U-Boot.
 
+V1 NSS build, measured on 2026-12-24 (China Mobile 300M broadband; internet tests are capped by the line): 4-stream wired download 330.7 Mbps at about 6% router CPU (standard build: 355.5 Mbps at about 34%); phone at 2–3 m: 5 GHz 355.61 / 45.15 Mbps, 2.4 GHz 199.75 / 42.98 Mbps. Also tested: more than 11 hours of continuous running with no reboot and steady memory; WAN/LAN isolation (broadcast, multicast, IGMP) checked with the switch port counters; upgrading from the standard build with settings kept. The V1 build has only been flashed on a unit with our own U-Boot.
+
 Notes:
 
 - The NSS build turns off software flow offload and lets ECM accelerate instead. After going back from the NSS build to the standard build, flow offload stays off; turn it on again under Network → Firewall if you want it.
 - The NSS build is meant for a plain LAN bridge and does not support a VLAN-filtering bridge. Use the standard build if you need VLANs.
+- On the V1, WAN and LAN share one 1 Gbps link to the CPU, so gigabit broadband running full speed in both directions at once is limited by that link.
 - The NSS kernel configuration differs from the standard one, so its kmods are a separate set. They are on the same self-hosted repository, and the image already points there.
 
 To build the NSS image:
@@ -95,7 +98,7 @@ cd yongwrt-xiaomi_ax3000v1v2
 bash scripts/build-ra80v2-nss.sh
 ```
 
-The script rewrites `feeds.conf` and `.config`, applies the NSS patches and builds. The NSS components come from [qosmio's NSS 12.5 feed](https://github.com/qosmio/nss-packages/tree/0d970dbf0185e3f53709bd803e8a466598023c57), the wireless patches from [qosmio's ath11k NSS work](https://github.com/qosmio/openwrt-ipq/tree/92a2d104145c8d265851c4b388a41bd8e9c21cd9/package/kernel/mac80211/patches/nss); the QCN6122 dual-radio fixes follow [ADCDS's IPQ5018 port](https://github.com/ADCDS/openwrt-xiaomi-ax3000t-rd03v2/blob/492a85d13569cf73f049db4f0a1d00b3e946910b/docs/nss-wifi-validation.md), and the switch 802.1Q tagging follows [ExtremeBoy's YT9215S work](https://github.com/kuncy7/openwrt-nss-edma/pull/72).
+The script rewrites `feeds.conf` and `.config`, applies the NSS patches and builds. The NSS components come from [qosmio's NSS 12.5 feed](https://github.com/qosmio/nss-packages/tree/0d970dbf0185e3f53709bd803e8a466598023c57), the wireless patches from [qosmio's ath11k NSS work](https://github.com/qosmio/openwrt-ipq/tree/92a2d104145c8d265851c4b388a41bd8e9c21cd9/package/kernel/mac80211/patches/nss); the QCN6122 dual-radio fixes follow [ADCDS's IPQ5018 port](https://github.com/ADCDS/openwrt-xiaomi-ax3000t-rd03v2/blob/492a85d13569cf73f049db4f0a1d00b3e946910b/docs/nss-wifi-validation.md), and the switch 802.1Q tagging follows [ExtremeBoy's YT9215S work](https://github.com/kuncy7/openwrt-nss-edma/pull/72); the QCA8337 tagger comes from [kuncy7's openwrt-nss-edma](https://github.com/kuncy7/openwrt-nss-edma/tree/c3po-tag-8021q).
 
 ## Building
 
